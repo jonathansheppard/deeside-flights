@@ -190,9 +190,14 @@ fetch("data/flights.json",{cache:"no-cache"}).then(r=>r.json()).then(data=>{
     document.getElementById("boards").innerHTML='This page is a quick guide and can be up to 15 minutes behind. For gates, security times and the final word on your flight, check <a href="'+AP.LPL.board+'" target="_blank" rel="noopener">Liverpool Airport\'s departures board</a> or <a href="'+AP.MAN.board+'" target="_blank" rel="noopener">Manchester Airport\'s</a>, and your airline\'s app.';
     document.getElementById("source").textContent="Flight data: Liverpool John Lennon Airport (Liverpool) and AeroDataBox (Manchester). Departures from 30 minutes ago to six hours ahead, updated every 15 minutes. Times are UK local time. Not an official airport service.";
   }
+  // Overnight: the checker stops 23:00 to 05:30. Only counts if the last check was a normal late-evening one,
+  // so a real fault still shows as paused.
+  const hm=d=>d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit",hourCycle:"h23",timeZone:"Europe/London"});
+  const nowT=hm(new Date()), night=mins>60&&mins<480&&hm(upd)>="22:30"&&(nowT>="23:00"||nowT<"05:50");
+  const asleep=c=>night&&data.airports[c].ok&&!data.airports[c].paused;
   // Banner: one line per airport
   let worst="";
-  const lines=codes.map(c=>{
+  const lines=codes.length&&codes.every(asleep)?[`<span class="ap">Overnight: live updates restart at 5.30am. Check ${codes.map(c=>`<a href="${AP[c].board}" target="_blank" rel="noopener">${AP[c].name} Airport's board</a>`).join(" or ")}</span>`]:codes.map(c=>{
     const a=data.airports[c],cfg=AP[c],fl=a.flights||[];
     if(!a.ok||a.paused||mins>60){worst=worst||"warn";return `<span class="ap">${cfg.name}: live updates paused. <a href="${cfg.board}" target="_blank" rel="noopener">Check the airport's board</a></span>`}
     const cx=fl.filter(f=>f.cx).length, late=fl.filter(f=>!f.cx&&!f.g&&(f.dl||0)>=60).length;
@@ -221,7 +226,7 @@ fetch("data/flights.json",{cache:"no-cache"}).then(r=>r.json()).then(data=>{
     const w=q.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const hits=fl.filter(f=>(past.checked||!f.g)&&w.every(x=>f._s.includes(x)));
     document.getElementById("count").textContent=`${hits.length} flight${hits.length===1?"":"s"} from ${AP[cur].name}`;
-    list.innerHTML=hits.length?hits.map(row).join(""):'<p class="empty">No flights match that search.</p>';
+    list.innerHTML=hits.length?hits.map(row).join(""):`<p class="empty">${w.length?"No flights match that search.":asleep(cur)?"No flights to show until live updates restart at 5.30am.":"No flights to show right now."}</p>`;
   }
   tabs.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;cur=b.dataset.c;history.replaceState(null,"","#"+AP[cur].slug);drawTabs();run()});
   let t;q.addEventListener("input",()=>{clearTimeout(t);t=setTimeout(run,150)});
